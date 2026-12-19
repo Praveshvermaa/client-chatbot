@@ -1,0 +1,9 @@
+frontend/
+backend/.venv/
+.venv/
+__pycache__/
+*.pyc
+.git/
+.gitignore
+backend/.env
+.env

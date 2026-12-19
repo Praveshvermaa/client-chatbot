@@ -1,0 +1,82 @@
+# Sample Academy — Knowledge Base
+
+**Note: All information below is fictional and intended only for testing.**
+
+## 1. About Sample Academy
+
+Sample Academy provides coaching for students preparing for competitive entrance examinations. It offers classroom and online learning programs with experienced faculty, study materials, regular assessments and doubt-solving sessions.
+
+## 2. JEE Courses
+
+Sample Academy offers JEE Main and JEE Advanced preparation.
+
+- JEE Classroom Program: ₹95,000 per year.
+- JEE Online Program: ₹55,000 per year.
+- JEE Foundation Program: ₹40,000 per year.
+
+The classroom program includes physical lectures, printed study materials, weekly tests and doubt-solving sessions.
+
+The online program includes live lectures, recorded sessions, digital study materials and online assessments.
+
+## 3. NEET Courses
+
+Sample Academy offers NEET preparation for medical entrance examinations.
+
+- NEET Classroom Program: ₹85,000 per year.
+- NEET Online Program: ₹50,000 per year.
+- NEET Foundation Program: ₹38,000 per year.
+
+NEET students receive biology, physics and chemistry study materials, weekly mock tests and performance analysis.
+
+## 4. Batch Timings
+
+JEE Classroom batches:
+- Morning: 7:00 AM – 10:00 AM.
+- Afternoon: 2:00 PM – 5:00 PM.
+- Evening: 5:30 PM – 8:30 PM.
+
+NEET Classroom batches:
+- Morning: 8:00 AM – 11:00 AM.
+- Evening: 4:00 PM – 7:00 PM.
+
+Online classes are available through the student learning portal.
+
+## 5. Scholarships
+
+Sample Academy offers merit-based scholarships.
+
+- 90% or above: 50% tuition fee scholarship.
+- 80%–89%: 25% tuition fee scholarship.
+- 70%–79%: 10% tuition fee scholarship.
+
+Students must submit their previous academic marksheets to apply.
+
+## 6. Admission Process
+
+Students can apply online or visit the academy campus.
+
+The admission process includes:
+1. Complete the registration form.
+2. Submit academic documents.
+3. Attend the scholarship assessment if applicable.
+4. Complete fee payment.
+5. Receive enrollment confirmation.
+
+## 7. Facilities
+
+The academy provides:
+- Experienced subject faculty.
+- Digital classrooms.
+- Printed study materials.
+- Weekly mock examinations.
+- Dedicated doubt-solving sessions.
+- Student performance tracking.
+- Parent-teacher meetings.
+
+## 8. Contact and Demo Classes
+
+Students can request a free demo class before enrolling.
+
+The admissions team helps students select an appropriate course based on their academic goals.
+
+Demo classes are available for both JEE and NEET programs.
