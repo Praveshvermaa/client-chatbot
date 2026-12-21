@@ -1,16 +1,19 @@
+
 from abc import ABC, abstractmethod
 from pathlib import Path
+
+from langchain_core.documents import Document
 
 
 class BaseLoader(ABC):
 
     @abstractmethod
-    def load(self, file_path: Path) -> list[dict]:
+    def load(self, file_path: Path) -> list[Document]:
         """
-        Load a file and return normalized documents.
+        Load a file and return LangChain Document objects.
 
-        Each document should contain:
-        - text: extracted content
+        Each Document contains:
+        - page_content: extracted text
         - metadata: source information
         """
         pass

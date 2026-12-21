@@ -3,92 +3,70 @@ from pathlib import Path
 
 from pypdf import PdfReader
 from pypdf.errors import PdfReadError
+from langchain_core.documents import Document
 
 from app.rag.ingestion.loaders.base import BaseLoader
 
 
+MAX_FILE_SIZE = 25 * 1024 * 1024  # 25 MB
+MAX_PAGES = 500
+
+
 class PDFLoader(BaseLoader):
 
-    MAX_FILE_SIZE = 25 * 1024 * 1024  # 25 MB
-    MAX_PAGES = 500
-
-    def load(self, file_path: Path) -> list[dict]:
-
+    def load(self, file_path: Path) -> list[Document]:
         file_path = Path(file_path)
 
-        # 1. Validate file existence
+        if file_path.suffix.lower() != ".pdf":
+            raise ValueError(f"Unsupported file type: {file_path.suffix}")
+
         if not file_path.exists():
-            raise FileNotFoundError(
-                f"File not found: {file_path}"
-            )
+            raise FileNotFoundError(f"File not found: {file_path}")
 
         if not file_path.is_file():
-            raise ValueError(
-                f"Expected a file: {file_path}"
-            )
+            raise ValueError(f"Expected a file, received: {file_path}")
 
-        # 2. Validate extension
-        if file_path.suffix.lower() != ".pdf":
-            raise ValueError(
-                f"Unsupported file type: {file_path.suffix}"
-            )
+        if file_path.stat().st_size > MAX_FILE_SIZE:
+            raise ValueError("PDF file exceeds the maximum allowed size.")
 
-        # 3. Validate file size
-        file_size = file_path.stat().st_size
-
-        if file_size == 0:
+        if file_path.stat().st_size == 0:
             raise ValueError("PDF file is empty.")
 
-        if file_size > self.MAX_FILE_SIZE:
-            raise ValueError(
-                "PDF exceeds maximum allowed size of 25 MB."
-            )
-
         try:
-            # 4. Read PDF
             reader = PdfReader(str(file_path), strict=False)
 
             if reader.is_encrypted:
-                raise ValueError(
-                    f"Encrypted PDF is not supported: {file_path.name}"
-                )
+                raise ValueError("Encrypted PDF files are not supported.")
 
-            # 5. Validate page count
-            if len(reader.pages) > self.MAX_PAGES:
-                raise ValueError(
-                    f"PDF exceeds maximum allowed pages: {self.MAX_PAGES}"
-                )
+            if len(reader.pages) > MAX_PAGES:
+                raise ValueError("PDF exceeds the maximum allowed page count.")
 
             documents = []
 
-            # 6. Extract text page by page
-            for page_number, page in enumerate(
-                reader.pages, start=1
-            ):
-
+            for page_number, page in enumerate(reader.pages, start=1):
                 text = page.extract_text()
 
                 if not text or not text.strip():
                     continue
 
-                documents.append({
-                    "text": text.strip(),
-                    "metadata": {
-                        "source": file_path.name,
-                        "source_type": "pdf",
-                        "page": page_number
-                    }
-                })
+                documents.append(
+                    Document(
+                        page_content=text.strip(),
+                        metadata={
+                            "source": file_path.name,
+                            "source_type": "pdf",
+                            "page": page_number,
+                        },
+                    )
+                )
 
             if not documents:
                 raise ValueError(
-                    f"No extractable text found in PDF: {file_path.name}. "
-                    "The PDF may be scanned or image-based."
+                    "No extractable text found in PDF. "
+                    "Scanned PDFs may require OCR."
                 )
 
             return documents
 
         except PdfReadError as exc:
-            raise ValueError(
-                f"Unable to read PDF: {file_path.name}"
-            ) from exc
+            raise ValueError(f"Invalid or corrupted PDF: {file_path.name}") from exc

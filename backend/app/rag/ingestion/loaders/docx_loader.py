@@ -1,100 +1,101 @@
 
 from pathlib import Path
 
-from docx import Document
+from docx import Document as DocxDocument
 from docx.opc.exceptions import PackageNotFoundError
+from docx.table import Table
+from docx.text.paragraph import Paragraph
+from docx.oxml.table import CT_Tbl
+from docx.oxml.text.paragraph import CT_P
+
+from langchain_core.documents import Document
 
 from app.rag.ingestion.loaders.base import BaseLoader
 
 
+MAX_FILE_SIZE = 25 * 1024 * 1024  # 25 MB
+
+
 class DOCXLoader(BaseLoader):
 
-    MAX_FILE_SIZE = 25 * 1024 * 1024  # 25 MB
-
-    def load(self, file_path: Path) -> list[dict]:
-
+    def load(self, file_path: Path) -> list[Document]:
         file_path = Path(file_path)
 
-        # Validate file
+        if file_path.suffix.lower() != ".docx":
+            raise ValueError(f"Unsupported file type: {file_path.suffix}")
+
         if not file_path.exists():
             raise FileNotFoundError(f"File not found: {file_path}")
 
         if not file_path.is_file():
-            raise ValueError(f"Expected a file: {file_path}")
+            raise ValueError(f"Expected a file, received: {file_path}")
 
-        if file_path.suffix.lower() != ".docx":
-            raise ValueError(
-                f"Unsupported file type: {file_path.suffix}"
-            )
+        if file_path.stat().st_size > MAX_FILE_SIZE:
+            raise ValueError("DOCX file exceeds the maximum allowed size.")
 
-        file_size = file_path.stat().st_size
-
-        if file_size == 0:
+        if file_path.stat().st_size == 0:
             raise ValueError("DOCX file is empty.")
 
-        if file_size > self.MAX_FILE_SIZE:
-            raise ValueError("DOCX exceeds maximum allowed size of 25 MB.")
-
         try:
-            document = Document(str(file_path))
+            document = DocxDocument(str(file_path))
+            documents = []
+
+            for element in document.element.body.iterchildren():
+
+                if isinstance(element, CT_P):
+                    paragraph = Paragraph(element, document)
+                    text = paragraph.text.strip()
+
+                    if text:
+                        documents.append(
+                            Document(
+                                page_content=text,
+                                metadata={
+                                    "source": file_path.name,
+                                    "source_type": "docx",
+                                    "content_type": "paragraph",
+                                },
+                            )
+                        )
+
+                elif isinstance(element, CT_Tbl):
+                    table = Table(element, document)
+                    rows = []
+
+                    for row in table.rows:
+                        cells = [
+                            cell.text.strip()
+                            for cell in row.cells
+                        ]
+
+                        if any(cells):
+                            rows.append(" | ".join(cells))
+
+                    if rows:
+                        documents.append(
+                            Document(
+                                page_content="\n".join(rows),
+                                metadata={
+                                    "source": file_path.name,
+                                    "source_type": "docx",
+                                    "content_type": "table",
+                                },
+                            )
+                        )
+
+            if not documents:
+                raise ValueError(
+                    f"No extractable content found in DOCX: {file_path.name}"
+                )
+
+            return documents
 
         except (PackageNotFoundError, ValueError, KeyError) as exc:
+            if isinstance(exc, ValueError) and str(exc).startswith(
+                "No extractable content"
+            ):
+                raise
+
             raise ValueError(
-                f"Unable to read DOCX file: {file_path.name}"
+                f"Invalid or corrupted DOCX file: {file_path.name}"
             ) from exc
-
-        documents = []
-
-        # Extract paragraphs and tables in their original order.
-        from docx.table import Table
-        from docx.text.paragraph import Paragraph
-        from docx.oxml.table import CT_Tbl
-        from docx.oxml.text.paragraph import CT_P
-
-        for element in document.element.body.iterchildren():
-
-            if isinstance(element, CT_P):
-                paragraph = Paragraph(element, document)
-
-                text = paragraph.text.strip()
-
-                if text:
-                    documents.append({
-                        "text": text,
-                        "metadata": {
-                            "source": file_path.name,
-                            "source_type": "docx",
-                            "content_type": "paragraph"
-                        }
-                    })
-
-            elif isinstance(element, CT_Tbl):
-                table = Table(element, document)
-
-                rows = []
-
-                for row in table.rows:
-                    cells = [
-                        cell.text.strip()
-                        for cell in row.cells
-                    ]
-
-                    if any(cells):
-                        rows.append(" | ".join(cells))
-
-                if rows:
-                    documents.append({
-                        "text": "\n".join(rows),
-                        "metadata": {
-                            "source": file_path.name,
-                            "source_type": "docx",
-                            "content_type": "table"
-                        }
-                    })
-
-        if not documents:
-            raise ValueError(
-                f"No extractable content found: {file_path.name}"
-            )
-
-        return documents

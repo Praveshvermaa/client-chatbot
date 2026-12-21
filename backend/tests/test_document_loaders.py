@@ -22,8 +22,9 @@ def test_text_loader(tmp_path):
     documents = TextLoader().load(file_path)
 
     assert len(documents) == 1
-    assert "JEE coaching" in documents[0]["text"]
-    assert documents[0]["metadata"]["source_type"] == "txt"
+    assert "JEE coaching" in documents[0].page_content
+    assert documents[0].metadata["source"] == "sample.txt"
+    assert documents[0].metadata["source_type"] == "txt"
 
 
 def test_docx_loader(tmp_path):
@@ -46,10 +47,13 @@ def test_docx_loader(tmp_path):
     documents = DOCXLoader().load(file_path)
 
     assert len(documents) == 3
-    assert "JEE Classroom Fee" in documents[1]["text"]
-    assert "NEET" in documents[2]["text"]
-    assert documents[2]["metadata"]["content_type"] == "table"
 
+    assert "JEE Classroom Fee" in documents[1].page_content
+    assert documents[1].metadata["content_type"] == "paragraph"
+
+    assert "Course | Fee" in documents[2].page_content
+    assert documents[2].metadata["content_type"] == "table"
+    
 
 def test_excel_loader(tmp_path):
     file_path = tmp_path / "sample.xlsx"
@@ -67,9 +71,10 @@ def test_excel_loader(tmp_path):
     documents = ExcelLoader().load(file_path)
 
     assert len(documents) == 1
-    assert "Course: JEE" in documents[0]["text"]
-    assert "Fee: 95000" in documents[0]["text"]
-    assert documents[0]["metadata"]["sheet_name"] == "Course Fees"
+    assert "Course: JEE" in documents[0].page_content
+    assert "Fee: 95000" in documents[0].page_content
+    assert documents[0].metadata["sheet_name"] == "Course Fees"
+    
 
 
 def test_pdf_loader_rejects_empty_pdf(tmp_path):
