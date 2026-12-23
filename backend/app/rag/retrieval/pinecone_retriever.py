@@ -1,6 +1,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from typing import Any
 
 from pinecone import DenseVectorQuery, TextQuery
@@ -8,9 +9,9 @@ from pinecone import DenseVectorQuery, TextQuery
 from app.config import settings
 from app.rag.embeddings import embedding_service
 from app.rag.vectorstore.pinecone_client import get_vector_store
-import asyncio
 from app.rag.retrieval.rerank_fusion import reciprocal_rank_fusion
 from app.rag.retrieval.reranker import PineconeReranker
+
 
 class PineconeRetriever:
 
@@ -18,52 +19,40 @@ class PineconeRetriever:
         self.store = get_vector_store()
         self.reranker = PineconeReranker()
 
-    def upsert_chunks(
-        self,
-        chunks: list[dict[str, Any]],
-        namespace: str | None = None,
-        batch_size: int = 50,
-    ) -> int:
-        """
-        Each chunk must contain:
-        id, text, and optional metadata.
-        """
+    @staticmethod
+    def _validate_query(query: str) -> str:
+        if not isinstance(query, str):
+            raise TypeError("Query must be a string.")
 
-        if not chunks:
-            return 0
+        query = query.strip()
 
-        namespace = namespace or settings.pinecone_namespace
-        index = self.store.connect()
+        if not query:
+            raise ValueError("Query cannot be empty.")
 
-        texts = [chunk["text"] for chunk in chunks]
+        return query
 
-        embeddings = embedding_service.embed_documents(texts)
+    @staticmethod
+    def _resolve_top_k(top_k: int | None, default: int) -> int:
+        if top_k is None:
+            top_k = default
 
-        documents = []
+        if isinstance(top_k, bool) or not isinstance(top_k, int):
+            raise TypeError("top_k must be an integer.")
 
-        for chunk, embedding in zip(chunks, embeddings):
-            metadata = chunk.get("metadata", {})
+        if top_k <= 0:
+            raise ValueError("top_k must be greater than zero.")
 
-            documents.append({
-                "_id": chunk["id"],
-                "embedding": embedding,
-                "chunk_text": chunk["text"],
-                **metadata,
-            })
+        return top_k
 
-        total_upserted = 0
+    @staticmethod
+    def _resolve_namespace(namespace: str | None) -> str:
+        if namespace is None:
+            namespace = settings.pinecone_namespace
 
-        for start in range(0, len(documents), batch_size):
-            batch = documents[start:start + batch_size]
+        if not isinstance(namespace, str) or not namespace.strip():
+            raise ValueError("Namespace must be a non-empty string.")
 
-            response = index.documents.upsert(
-                namespace=namespace,
-                documents=batch,
-            )
-
-            total_upserted += response.upserted_count
-
-        return total_upserted
+        return namespace.strip()
 
     @staticmethod
     def _format_results(response) -> list[dict[str, Any]]:
@@ -75,11 +64,10 @@ class PineconeRetriever:
                 "score": match.score,
                 "text": match.chunk_text,
                 "metadata": {
-                    "source_id": getattr(match, "source_id", None),
-                    "source_name": getattr(match, "source_name", None),
-                    "source_type": getattr(match, "source_type", None),
+                    "document_id": getattr(match, "document_id", None),
+                    "source": getattr(match, "source", None),
+                    "document_index": getattr(match, "document_index", None),
                     "chunk_index": getattr(match, "chunk_index", None),
-                    "course": getattr(match, "course", None),
                 },
             })
 
@@ -93,16 +81,20 @@ class PineconeRetriever:
         filter: dict | None = None,
     ) -> list[dict[str, Any]]:
 
-        if not query.strip():
-            return []
+        query = self._validate_query(query)
+        top_k = self._resolve_top_k(
+            top_k,
+            settings.dense_retrieval_k,
+        )
+        namespace = self._resolve_namespace(namespace)
 
         index = self.store.connect()
 
         query_embedding = embedding_service.embed_query(query)
 
         response = index.documents.search(
-            namespace=namespace or settings.pinecone_namespace,
-            top_k=top_k or settings.dense_retrieval_k,
+            namespace=namespace,
+            top_k=top_k,
             score_by=[
                 DenseVectorQuery(
                     field="embedding",
@@ -111,11 +103,10 @@ class PineconeRetriever:
             ],
             include_fields=[
                 "chunk_text",
-                "source_id",
-                "source_name",
-                "source_type",
+                "document_id",
+                "source",
+                "document_index",
                 "chunk_index",
-                "course",
             ],
             filter=filter,
         )
@@ -130,14 +121,18 @@ class PineconeRetriever:
         filter: dict | None = None,
     ) -> list[dict[str, Any]]:
 
-        if not query.strip():
-            return []
+        query = self._validate_query(query)
+        top_k = self._resolve_top_k(
+            top_k,
+            settings.bm25_retrieval_k,
+        )
+        namespace = self._resolve_namespace(namespace)
 
         index = self.store.connect()
 
         response = index.documents.search(
-            namespace=namespace or settings.pinecone_namespace,
-            top_k=top_k or settings.bm25_retrieval_k,
+            namespace=namespace,
+            top_k=top_k,
             score_by=[
                 TextQuery(
                     query=query,
@@ -146,11 +141,10 @@ class PineconeRetriever:
             ],
             include_fields=[
                 "chunk_text",
-                "source_id",
-                "source_name",
-                "source_type",
+                "document_id",
+                "source",
+                "document_index",
                 "chunk_index",
-                "course",
             ],
             filter=filter,
         )
@@ -158,26 +152,37 @@ class PineconeRetriever:
         return self._format_results(response)
 
     async def hybrid_search(
-    self,
-    query: str,
-    top_n: int = 5,
-) -> list[dict]:
+        self,
+        query: str,
+        top_n: int = 5,
+    ) -> list[dict[str, Any]]:
+
+        query = self._validate_query(query)
+
+        if isinstance(top_n, bool) or not isinstance(top_n, int):
+            raise TypeError("top_n must be an integer.")
+
+        if top_n <= 0:
+            raise ValueError("top_n must be greater than zero.")
 
         dense_results, bm25_results = await asyncio.gather(
-        asyncio.to_thread(self.dense_search, query),
-        asyncio.to_thread(self.bm25_search, query),
-    )
+            asyncio.to_thread(self.dense_search, query),
+            asyncio.to_thread(self.bm25_search, query),
+        )
 
         fused_results = reciprocal_rank_fusion(
-        result_lists=[dense_results, bm25_results],
-        top_n=20,
-    )
+            result_lists=[dense_results, bm25_results],
+            top_n=20,
+        )
+
+        if not fused_results:
+            return []
 
         reranked_results = await asyncio.to_thread(
-        self.reranker.rerank,
-        query,
-        fused_results,
-        top_n,
-    )
+            self.reranker.rerank,
+            query,
+            fused_results,
+            top_n,
+        )
 
         return reranked_results

@@ -162,3 +162,32 @@ class PineconeDocumentRepository:
                 ) from exc
 
         return total_upserted
+
+    
+    def delete_document(
+       self,
+       document_id: str,
+       namespace: str | None = None,
+        ) -> None:
+       if not isinstance(document_id, str) or not document_id.strip():
+        raise ValueError("document_id must be a non-empty string.")
+
+       if namespace is None:
+        namespace = settings.pinecone_namespace
+
+       if not isinstance(namespace, str) or not namespace.strip():
+        raise ValueError("namespace must be a non-empty string.")
+
+       index = self.store.connect()
+
+       index.documents.delete(
+        namespace=namespace.strip(),
+        filter={
+            "document_id": {
+                "$eq": document_id.strip()
+            }
+        },
+        )
+
+
+        
