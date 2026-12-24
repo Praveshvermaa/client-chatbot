@@ -1,6 +1,7 @@
 from collections.abc import AsyncIterator
 from dataclasses import dataclass
 from typing import Any
+import logging
 
 from langchain_core.messages import BaseMessage
 
@@ -18,12 +19,20 @@ from app.rag.generation.llm_service import (
     LLMService,
     llm_service,
 )
+from app.rag.generation.citation_validator import (
+    CitationValidator,
+    citation_validator,
+)
+
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass(slots=True)
 class RAGResponse:
     answer: str
     sources: list[dict[str, Any]]
+    invalid_references: list[str]
 
 
 @dataclass(slots=True)
@@ -40,6 +49,7 @@ class RAGService:
         context: ContextBuilder | None = None,
         prompt: PromptBuilder | None = None,
         llm: LLMService | None = None,
+        validator: CitationValidator | None = None,
     ) -> None:
 
         self.retriever = (
@@ -57,7 +67,15 @@ class RAGService:
             else prompt_builder
         )
 
-        self.llm = llm if llm is not None else llm_service
+        self.llm = (
+            llm if llm is not None
+            else llm_service
+        )
+
+        self.citation_validator = (
+            validator if validator is not None
+            else citation_validator
+        )
 
     async def _prepare(
         self,
@@ -102,9 +120,21 @@ class RAGService:
             prepared.messages
         )
 
-        return RAGResponse(
+        validation = self.citation_validator.validate(
             answer=answer,
             sources=prepared.sources,
+        )
+
+        if not validation.is_valid:
+            logger.warning(
+                "Invalid citations detected: %s",
+                validation.invalid_references,
+            )
+
+        return RAGResponse(
+            answer=answer,
+            sources=validation.cited_sources,
+            invalid_references=validation.invalid_references,
         )
 
     async def stream(
@@ -114,22 +144,42 @@ class RAGService:
 
         prepared = await self._prepare(question)
 
-        yield {
-            "type": "sources",
-            "data": prepared.sources,
-        }
+        answer_parts: list[str] = []
 
         async for chunk in self.llm.stream(
             prepared.messages
         ):
+
+            answer_parts.append(chunk)
+
             yield {
                 "type": "token",
                 "data": chunk,
             }
 
+        answer = "".join(answer_parts)
+
+        validation = self.citation_validator.validate(
+            answer=answer,
+            sources=prepared.sources,
+        )
+
+        if not validation.is_valid:
+            logger.warning(
+                "Invalid citations detected: %s",
+                validation.invalid_references,
+            )
+
+        yield {
+            "type": "sources",
+            "data": validation.cited_sources,
+        }
+
         yield {
             "type": "done",
-            "data": None,
+            "data": {
+                "invalid_references": validation.invalid_references,
+            },
         }
 
 
