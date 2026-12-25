@@ -8,6 +8,7 @@ from app.config import settings
 
 class EmbeddingService(Embeddings):
 
+
     def __init__(self) -> None:
         self._client = OpenAI(
             base_url=settings.pollinations_base_url,

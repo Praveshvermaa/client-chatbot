@@ -9,6 +9,12 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import StreamingResponse
 
 from app.schemas.chat import ChatRequest, ChatResponse
+
+from app.conversation.service import (
+    ConversationNotFoundError,
+    conversation_service,
+)
+
 from app.rag.generation.rag_service import rag_service
 
 
@@ -23,37 +29,41 @@ chat_router = APIRouter(
 
 def encode_sse(event: dict) -> str:
 
-    return (
-        f"data: {json.dumps(event, ensure_ascii=False)}\n\n"
-    )
+    return f"data: {json.dumps(event, ensure_ascii=False)}\n\n"
 
 
-@chat_router.post(
-    "",
-    response_model=ChatResponse,
-)
-async def chat(
-    payload: ChatRequest,
-) -> ChatResponse:
+@chat_router.post("", response_model=ChatResponse)
+async def chat(payload: ChatRequest) -> ChatResponse:
 
     try:
 
         result = await rag_service.generate(
             question=payload.question,
+            conversation_id=payload.conversation_id,
         )
 
         return ChatResponse.model_validate(
             asdict(result)
         )
 
-    except Exception:
+    except ConversationNotFoundError as exc:
+
+        raise HTTPException(
+            status_code=404,
+            detail="Conversation not found.",
+        ) from exc
+
+    except Exception as exc:
 
         logger.exception("Chat generation failed.")
 
         raise HTTPException(
             status_code=500,
-            detail="Unable to generate a response. Please try again.",
-        )
+            detail=(
+                "Unable to generate a response. "
+                "Please try again."
+            ),
+        ) from exc
 
 
 @chat_router.post("/stream")
@@ -62,10 +72,35 @@ async def stream_chat(
     request: Request,
 ) -> StreamingResponse:
 
+    try:
+
+        conversation_id = (
+            await conversation_service.resolve_conversation(
+                conversation_id=payload.conversation_id,
+            )
+        )
+
+    except ConversationNotFoundError as exc:
+
+        raise HTTPException(
+            status_code=404,
+            detail="Conversation not found.",
+        ) from exc
+
+    except Exception as exc:
+
+        logger.exception("Conversation resolution failed.")
+
+        raise HTTPException(
+            status_code=500,
+            detail="Unable to initialize conversation.",
+        ) from exc
+
     async def event_generator() -> AsyncIterator[str]:
 
         stream = rag_service.stream(
             question=payload.question,
+            conversation_id=conversation_id,
         )
 
         try:
@@ -74,7 +109,11 @@ async def stream_chat(
 
                 if await request.is_disconnected():
 
-                    logger.info("Chat client disconnected.")
+                    logger.info(
+                        "Chat client disconnected | "
+                        "conversation_id=%s",
+                        conversation_id,
+                    )
 
                     return
 
@@ -82,19 +121,40 @@ async def stream_chat(
 
         except asyncio.CancelledError:
 
-            logger.info("Chat streaming cancelled.")
+            logger.info(
+                "Chat streaming cancelled | "
+                "conversation_id=%s",
+                conversation_id,
+            )
 
             raise
 
-        except Exception:
-
-            logger.exception("Chat streaming failed.")
+        except ConversationNotFoundError:
 
             if not await request.is_disconnected():
 
                 yield encode_sse({
                     "type": "error",
                     "data": {
+                        "code": "CONVERSATION_NOT_FOUND",
+                        "message": "Conversation not found.",
+                    },
+                })
+
+        except Exception:
+
+            logger.exception(
+                "Chat streaming failed | "
+                "conversation_id=%s",
+                conversation_id,
+            )
+
+            if not await request.is_disconnected():
+
+                yield encode_sse({
+                    "type": "error",
+                    "data": {
+                        "code": "STREAM_FAILED",
                         "message": (
                             "Unable to complete the response. "
                             "Please try again."

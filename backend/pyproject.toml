@@ -8,8 +8,23 @@ authors = [
 ]
 requires-python = ">=3.13"
 dependencies = [
+    "alembic>=1.20.1",
+    "boto3>=1.45.8",
+    "fastapi>=0.168.4",
+    "langchain-core>=1.9.6",
     "langchain-openai>=1.8.11",
-    "pinecone>=11.0.0",
+    "langchain-text-splitters>=1.2.0",
+    "openai>=3.75.0",
+    "openpyxl>=3.1.5",
+    "pinecone==11.0.0",
+    "psycopg[binary]>=3.3.11",
+    "pydantic>=2.14.4",
+    "pydantic-settings>=2.16.4",
+    "pypdf>=7.4.2",
+    "python-docx>=1.2.0",
+    "python-multipart>=0.0.37",
+    "sqlalchemy[asyncio]>=2.1.10",
+    "uvicorn[standard]>=0.58.0",
 ]
 
 [tool.uv]
@@ -17,3 +32,10 @@ package = false
 
 [tool.pytest.ini_options]
 pythonpath = ["."]
+asyncio_default_fixture_loop_scope = "function"
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+    "pytest-asyncio>=1.5.0",
+]
