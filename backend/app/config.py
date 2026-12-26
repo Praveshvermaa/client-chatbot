@@ -1,6 +1,6 @@
 from functools import lru_cache
 
-from pydantic import Field
+from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -9,34 +9,52 @@ class Settings(BaseSettings):
     Application configuration loaded from environment variables.
     """
 
-    openai_api_key: str = Field(min_length=1)
+    # LLM and Embedding Configuration
 
-    chunk_size: int = Field(default=500, ge=100, le=5000)
-    chunk_overlap: int = Field(default=50, ge=0, le=1000)
+    openai_api_key: str = Field(min_length=1)
 
     pollinations_base_url: str = Field(
         default="https://gen.pollinations.ai/v1",
         min_length=1,
     )
 
-    embedding_model: str = Field(
-        min_length=1,
-    )
+    embedding_model: str = Field(min_length=1)
 
     llm_model: str = Field(
         default="openai/gpt-5.4-nano",
         min_length=1,
     )
 
-    retrieval_k: int = Field(
-        default=4,
+    embedding_dimension: int = Field(
+        default=1536,
         ge=1,
-        le=20,
     )
 
-    pinecone_api_key: str = Field(
-        min_length=1,
+    # Document Chunking Configuration
+
+    chunk_size: int = Field(
+        default=500,
+        ge=100,
+        le=5000,
     )
+
+    chunk_overlap: int = Field(
+        default=50,
+        ge=0,
+        le=1000,
+    )
+
+    # Retrieval Configuration
+
+    retrieval_k: int = Field(default=4, ge=1, le=20)
+
+    dense_retrieval_k: int = Field(default=20, ge=1, le=100)
+
+    bm25_retrieval_k: int = Field(default=20, ge=1, le=100)
+
+    # Pinecone Configuration
+
+    pinecone_api_key: str = Field(min_length=1)
 
     pinecone_index_name: str = Field(
         default="client-chatbot",
@@ -44,22 +62,44 @@ class Settings(BaseSettings):
     )
 
     pinecone_document_index_name: str = Field(
-    default="coaching-knowledge",
-    min_length=1,
-)
-
-    pinecone_namespace: str = Field(
-    default="sample-academy",
-    min_length=1,
+        default="coaching-knowledge",
+        min_length=1,
     )
 
-    embedding_dimension: int = Field(
-    default=1536,
-    ge=1,
-   )
+    pinecone_namespace: str = Field(
+        default="sample-academy",
+        min_length=1,
+    )
 
-    dense_retrieval_k: int = Field(default=20, ge=1, le=100)
-    bm25_retrieval_k: int = Field(default=20, ge=1, le=100)
+    # PostgreSQL Configuration
+
+    database_url: str = Field(min_length=1)
+
+    # Neon Object Storage Configuration
+
+    aws_endpoint_url_s3: str = Field(min_length=1)
+
+    aws_access_key_id: str = Field(min_length=1)
+
+    aws_secret_access_key: SecretStr = Field(min_length=1)
+
+    aws_region: str = Field(min_length=1)
+
+    aws_bucket_name: str = Field(
+        default="client-chatbot",
+        min_length=1,
+    )
+
+    # Application Configuration
+
+    frontend_url: str = Field(
+        default="http://localhost:5173",
+        min_length=1,
+    )
+
+    backend_url: str = "http://127.0.0.1:8000"
+
+    # Pydantic Settings Configuration
 
     model_config = SettingsConfigDict(
         env_file=".env",
@@ -67,14 +107,6 @@ class Settings(BaseSettings):
         env_ignore_empty=True,
         extra="ignore",
     )
-    frontend_url: str = Field(
-    default="http://localhost:5173",
-    min_length=1,
-    )
-    backend_url: str = "http://127.0.0.1:8000"
-
-    database_url: str
-    
 
 
 @lru_cache
@@ -83,4 +115,5 @@ def get_settings() -> Settings:
 
 
 settings = get_settings()
+
 OPENAI_API_KEY = settings.openai_api_key

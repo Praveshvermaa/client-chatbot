@@ -1,5 +1,5 @@
-
 from pathlib import Path
+from uuid import UUID
 
 from langchain_core.documents import Document
 
@@ -48,24 +48,31 @@ class DocumentIngestionPipeline:
     def ingest(
         self,
         file_path: Path,
+        *,
+        document_id: UUID | str | None = None,
+        filename: str | None = None,
     ) -> list[Document]:
 
         file_path = Path(file_path)
 
-        # 1. Load original documents.
-        documents = self.loader_registry.load(file_path)
-
-        # 2. Normalize extracted content.
-        normalized_documents = self.normalizer.normalize(documents)
-
-        # 3. Split documents into chunks.
-        chunks = self.chunker.chunk_documents(
-            normalized_documents
-        )
-
-        # 4. Generate document identity.
+        # 1. Resolve and validate document identity.
         identity = self.identity_manager.create_identity(
             file_path=file_path,
+            document_id=document_id,
+            filename=filename,
+        )
+
+        # 2. Load original documents.
+        documents = self.loader_registry.load(file_path)
+
+        # 3. Normalize extracted content.
+        normalized_documents = self.normalizer.normalize(
+            documents
+        )
+
+        # 4. Split documents into chunks.
+        chunks = self.chunker.chunk_documents(
+            normalized_documents
         )
 
         # 5. Attach document metadata.
