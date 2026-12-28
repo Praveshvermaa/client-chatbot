@@ -44,6 +44,18 @@ class Settings(BaseSettings):
         le=1000,
     )
 
+    # Document Upload Configuration
+
+    max_document_size_mb: int = Field(
+        default=20,
+        ge=1,
+        le=100,
+    )
+
+    @property
+    def max_document_size_bytes(self) -> int:
+        return self.max_document_size_mb * 1024 * 1024
+
     # Retrieval Configuration
 
     retrieval_k: int = Field(default=4, ge=1, le=20)
