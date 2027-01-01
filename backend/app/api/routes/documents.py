@@ -17,6 +17,11 @@ from fastapi import (
     status,
 )
 
+
+from app.api.dependencies import (
+    get_current_admin,
+    require_trusted_origin,
+)
 from app.config import settings
 
 from app.documents.exceptions import (
@@ -52,8 +57,11 @@ logger = logging.getLogger(__name__)
 documents_router = APIRouter(
     prefix="/documents",
     tags=["Documents"],
+    dependencies=[
+        Depends(get_current_admin),
+        Depends(require_trusted_origin),
+    ],
 )
-
 
 DocumentServiceDependency = Annotated[
     DocumentManagementService,

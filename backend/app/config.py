@@ -1,4 +1,5 @@
 from functools import lru_cache
+from typing import Literal
 
 from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -102,7 +103,48 @@ class Settings(BaseSettings):
         min_length=1,
     )
 
+    # Authentication Configuration
+
+    jwt_secret_key: SecretStr = Field(min_length=32)
+
+    jwt_algorithm: Literal["HS256"] = "HS256"
+
+    jwt_issuer: str = Field(
+        default="coaching-chatbot",
+        min_length=1,
+    )
+
+    jwt_audience: str = Field(
+        default="coaching-admin",
+        min_length=1,
+    )
+
+    access_token_expire_minutes: int = Field(
+        default=60,
+        ge=5,
+        le=1440,
+    )
+
+    auth_cookie_name: str = Field(
+        default="admin_access_token",
+        min_length=1,
+    )
+
+    @property
+    def auth_cookie_max_age(self) -> int:
+        return self.access_token_expire_minutes * 60
+
+    @property
+    def auth_cookie_secure(self) -> bool:
+        return self.environment == "production"
+
     # Application Configuration
+
+    environment: Literal[
+        "development",
+        "testing",
+        "production",
+    ] = "development"
 
     frontend_url: str = Field(
         default="http://localhost:5173",
